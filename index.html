@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group Feed Prototype</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="src/styles/style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Show loading message while app starts -->
+        <div v-if="isLoading" class="loading">
+            Laster grupper...
+        </div>
+        
+        <!-- Show the group feed when ready -->
+        <GroupFeed 
+            v-else-if="currentGroup" 
+            :group="currentGroup"
+        />
+        
+        <!-- Show error if something went wrong -->
+        <div v-else class="error">
+            Ingen grupper funnet.
+        </div>
+    </div>
+
+    <script type="module">
+        // Import our data models and service
+        import { Group, Post, User } from './src/models/Group.js';
+        import { GroupService } from './src/services/GroupService.js';
+        
+        const { createApp } = Vue;
+
+        // The main group feed component
+        const GroupFeed = {
+            template: `
+                <div class="group-feed">
+                    <!-- Group title and info -->
+                    <header class="feed-header">
+                        <h1>{{ group.name }}</h1>
+                        <p class="department">Avdeling: {{ group.department }}</p>
+                        <p class="post-count">{{ group.posts.length }} innlegg</p>
+                    </header>
+
+                    <!-- List of posts -->
+                    <div class="posts-container">
+                        <div v-for="post in group.posts" :key="post.id" class="post-card">
+                            <div class="post-content">
+                                <p class="post-text">{{ post.content }}</p>
+                            </div>
+                            <!-- Post author and date -->
+                            <div class="post-meta">
+                                <span class="author">Av {{ post.author }}</span>
+                                <span class="timestamp">{{ formatDate(post.timestamp) }}</span>
+                            </div>
+                            <!-- Like and comment buttons -->
+                            <div class="post-actions">
+                                <button 
+                                    @click="likePost(post.id)" 
+                                    class="like-btn"
+                                    :class="{ 'liked': post.likes > 0 }"
+                                >
+                                    👍 {{ post.likes }}
+                                </button>
+                                <button class="comment-btn">
+                                    💬 Kommenter
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Button to create new post -->
+                    <button @click="showCreatePost = true" class="create-post-btn">
+                        + Nytt innlegg
+                    </button>
+
+                    <!-- Popup for creating new posts -->
+                    <div v-if="showCreatePost" class="modal-overlay">
+                        <div class="create-post-modal">
+                            <div class="modal-content">
+                                <h2>Nytt innlegg i {{ group.name }}</h2>
+                                <textarea 
+                                    v-model="postContent" 
+                                    placeholder="Hva tenker du på?"
+                                    rows="4"
+                                    class="post-textarea"
+                                ></textarea>
+                                <div class="modal-actions">
+                                    <button @click="showCreatePost = false" class="cancel-btn">
+                                        Avbryt
+                                    </button>
+                                    <button 
+                                        @click="createPost" 
+                                        :disabled="!postContent.trim()"
+                                        class="submit-btn"
+                                    >
+                                        Publiser
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `,
+            props: {
+                group: {
+                    type: Object,
+                    required: true
+                }
+            },
+            data() {
+                return {
+                    showCreatePost: false,  // Controls popup visibility
+                    postContent: ''         // Text for new post
+                }
+            },
+            methods: {
+                // Add a like to a post
+                likePost(postId) {
+                    const post = this.group.posts.find(p => p.id === postId);
+                    if (post) {
+                        post.likes++;
+                    }
+                },
+                // Create a new post
+                createPost() {
+                    if (this.postContent.trim()) {
+                        const newPost = new Post(
+                            Date.now().toString(),
+                            this.postContent,
+                            'Aira Naveed', // Current user name
+                            null, // No image
+                            0,    // Start with 0 likes
+                            []    // No comments yet
+                        );
+                        
+                        // Add new post to top of list
+                        this.group.posts.unshift(newPost);
+                        this.showCreatePost = false;
+                        this.postContent = '';
+                    }
+                },
+                // Format date nicely
+                formatDate(date) {
+                    return new Date(date).toLocaleDateString('no-NO');
+                }
+            }
+        };
+
+        // Create and start the Vue app
+        const app = createApp({
+            components: {
+                GroupFeed
+            },
+            data() {
+                return {
+                    groups: [],          // All groups from server
+                    currentGroup: null,  // The group we're viewing
+                    isLoading: true,     // Show loading screen
+                    groupService: new GroupService() // Handles data
+                }
+            },
+            async mounted() {
+                try {
+                    // Load groups when app starts
+                    this.groups = await this.groupService.getAllGroups();
+                    
+                    // Show the first group
+                    if (this.groups.length > 0) {
+                        this.currentGroup = this.groups[0];
+                    }
+                    
+                    this.isLoading = false;
+                } catch (error) {
+                    console.error('Failed to load groups:', error);
+                    this.isLoading = false;
+                }
+            }
+        });
+
+        // Connect Vue app to our HTML
+        app.mount('#app');
+    </script>
+</body>
+</html>
